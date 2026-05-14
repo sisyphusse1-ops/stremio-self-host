@@ -1,0 +1,10 @@
+.env
+*.log
+node_modules/
+__pycache__/
+.DS_Store
+postgres/
+jackett/
+comet/
+*.bak
+*.tmp

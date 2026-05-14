@@ -1,0 +1,88 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: stremio-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${POSTGRES_DB}
+      TZ: ${TZ}
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - stremio
+
+  flaresolverr:
+    image: ghcr.io/flaresolverr/flaresolverr:latest
+    container_name: stremio-flaresolverr
+    restart: unless-stopped
+    environment:
+      LOG_LEVEL: info
+      TZ: ${TZ}
+    networks:
+      - stremio
+
+  jackett:
+    image: lscr.io/linuxserver/jackett:latest
+    container_name: stremio-jackett
+    restart: unless-stopped
+    environment:
+      PUID: 1000
+      PGID: 1000
+      TZ: ${TZ}
+      AUTO_UPDATE: "true"
+    volumes:
+      - ./jackett:/config
+    ports:
+      - "9117:9117"
+    networks:
+      - stremio
+
+  comet:
+    image: g0ldyy/comet:latest
+    container_name: stremio-comet
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      FASTAPI_HOST: ${COMET_HOST}
+      FASTAPI_PORT: ${COMET_PORT}
+      FASTAPI_WORKERS: 1
+      DASHBOARD_ADMIN_PASSWORD: ${DASHBOARD_ADMIN_PASSWORD}
+      DATABASE_TYPE: postgresql
+      DATABASE_URL: "${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB}"
+      INDEXER_MANAGER_TYPE: jackett
+      INDEXER_MANAGER_URL: http://jackett:9117
+      DEBRID_PROXY_URL: ""
+      DEBRID_SERVICE: torbox
+      DEBRID_API_KEY: ${TORBOX_API_KEY}
+      SCRAPE_JACKETT: "true"
+      JACKETT_URL: http://jackett:9117
+      JACKETT_API_KEY: ${JACKETT_API_KEY}
+      JACKETT_INDEXERS: '["torrentgalaxyclone","therarbg","eztv","yts","limetorrents","torrentdownload","kickasstorrents-to","nyaasi","animetosho","subsplease","tokyotosho"]'
+      INDEXER_MANAGER_TIMEOUT: 20
+      GET_TORRENT_TIMEOUT: 20
+      HTTP_CACHE_ENABLED: "true"
+      SCRAPE_TORRENTIO: "true"
+      SCRAPE_MEDIAFUSION: "true"
+      TZ: ${TZ}
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./comet-patches/config_validation.py:/app/comet/core/config_validation.py:ro
+    networks:
+      - stremio
+
+volumes:
+  pgdata:
+
+networks:
+  stremio:
+    driver: bridge
